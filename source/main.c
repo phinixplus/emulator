@@ -21,7 +21,6 @@ static options_t options;
 static struct {
 	pthread_t freq;
 	cpu_t *cpu;
-	mem_t mem;
 	io_t io;
 } cleanup_registry;
 
@@ -56,8 +55,6 @@ static void cleanup(void) {
 
 	ipm_del(cleanup_registry.cpu);
 	cpu_del(cleanup_registry.cpu);
-	mem_del(cleanup_registry.mem);
-	io_del(cleanup_registry.io);
 }
 
 int main(int argc, char **argv) {
@@ -76,7 +73,6 @@ int main(int argc, char **argv) {
 	cpu_t cpu = {0};
 	cleanup_registry.cpu = &cpu;
 	mem_t mem = mem_new(options.file);
-	cleanup_registry.mem = mem;
 	io_t io = io_new();
 	cleanup_registry.io = io;
 
@@ -90,7 +86,7 @@ int main(int argc, char **argv) {
 		assert(tty_setup(io, &cpu, options.port, options.ttys));
 		if(options.show_freq) pthread_create(
 			&cleanup_registry.freq, NULL,
-			freq_counter_thread, &cpu.step_count
+			freq_counter_thread, &cpu.diag.step_count
 		);
 	}
 	// Revert the mask so that main thread gets to handle the signals
@@ -113,8 +109,8 @@ int main(int argc, char **argv) {
 		"CPU halted after %lu step(s).\n"
 		"CPU executed for %.3lf ms.\n"
 		"Overall average speed of %.1lf MHz.\n",
-		cpu.step_count, exec_ms,
-		cpu.step_count / exec_ms / 1e3
+		cpu.diag.step_count, exec_ms,
+		cpu.diag.step_count / exec_ms / 1e3
 	);
 
 	exit(EXIT_SUCCESS);

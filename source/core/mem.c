@@ -6,13 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#pragma pack(push, 1)
 typedef union mem_datum {
 	uint32_t word;
 	uint16_t halves[2];
 	uint8_t bytes[4];
 } mem_datum_t;
-#pragma pack(pop)
+static_assert(sizeof (mem_datum_t) == 4);
 
 static bool read_byte(FILE *file, uint8_t *dst) {
 	char c = fgetc(file);
@@ -39,9 +38,6 @@ static bool read_byte(FILE *file, uint8_t *dst) {
 // TODO: Rewrite mem_new() to fail safely when encountering file errors
 
 mem_t mem_new(const char *fname) {
-	// Make sure the datums union is packed correctly.
-	assert(sizeof(mem_datum_t) == sizeof(uint32_t));
-
 	mem_t mem = calloc(MEM_SIZE_KIB, 1024);
 	if(fname == NULL) return mem;
 

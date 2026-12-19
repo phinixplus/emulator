@@ -1,29 +1,26 @@
 #ifndef PPLUSEMU_CORE_CPU_H
 #define PPLUSEMU_CORE_CPU_H
 
-#include <stdbool.h>
 #include <stdint.h>
 
 #include "io.h"
-#include "ipm.h"
 #include "mem.h"
 
+typedef struct ipm ipm_t;
 typedef struct cpu {
-	// Bookkeeping
-	uint64_t step_count;
-	uint32_t start_addr;
-	pthread_mutex_t mutex;
-	pthread_cond_t signal;
+	struct {
+		uint64_t step_count;
+	} diag;
 
-	// Architectural State
-	uint32_t ip, jp;
-	uint32_t gpr[16];
-	uint8_t cond;
+	struct {
+		uint32_t ip;
+		uint32_t gpr[16];
+		uint8_t cond;
+	} arch;
 
-	// Interfaces
 	mem_t mem;
 	io_t io;
-	ipm_t ipm;
+	ipm_t *ipm;
 } cpu_t;
 
 void cpu_new(cpu_t *cpu, mem_t memory, io_t io);

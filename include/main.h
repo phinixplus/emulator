@@ -2,7 +2,7 @@
 #define PPLUSEMU_MAIN_H
 
 #if __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
-#error "Why are you trying to run this in a BE processor??"
+#error "Why are you trying to run this on a BE processor??"
 #endif
 
 #include <stdbool.h>

@@ -6,26 +6,11 @@
 #include "io.h"
 #include "mem.h"
 
-typedef struct ipm ipm_t;
-typedef struct cpu {
-	struct {
-		uint64_t step_count;
-	} diag;
+typedef struct cpu_object *cpu_t;
 
-	struct {
-		uint32_t ip;
-		uint32_t gpr[16];
-		uint8_t cond;
-	} arch;
-
-	mem_t mem;
-	io_t io;
-	ipm_t *ipm;
-} cpu_t;
-
-void cpu_new(cpu_t *cpu, mem_t memory, io_t io);
-void cpu_del(cpu_t *cpu);
-
-void cpu_execute(cpu_t *cpu);
+cpu_t cpu_new(mem_t mem, io_t io);
+void cpu_del(cpu_t cpu);
+void cpu_advance(cpu_t cpu, uint64_t steps);
+uintmax_t cpu_get_cycles(cpu_t cpu);
 
 #endif // PPLUSEMU_CORE_CPU_H

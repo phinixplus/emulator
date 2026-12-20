@@ -31,32 +31,31 @@ void args_print_help(char *exe_name, bool verbose) {
 	exit(EXIT_FAILURE);
 }
 
-options_t args_parse(int argc, char **argv) {
-	options_t options = {0};
-	options.ttys = TTY_MAX_CLIENTS;
-	options.port = TTY_DEFAULT_PORT;
+void args_parse(int argc, char **argv, options_t *options) {
+	options->ttys = TTY_MAX_CLIENTS;
+	options->port = TTY_DEFAULT_PORT;
 	for(int ret; (ret = getopt(argc, argv, "+:t:p:vfh")) != -1; ) {
 		switch(ret) {
 			case 't':
-				ret = sscanf(optarg, "%u", &options.ttys);
-				if(ret == 0 || options.ttys < 1 || options.ttys > TTY_MAX_CLIENTS) {
+				ret = sscanf(optarg, "%u", &options->ttys);
+				if(ret == 0 || options->ttys < 1 || options->ttys > TTY_MAX_CLIENTS) {
 					printf("Invalid option value: %s\n", optarg);
 					args_print_help(argv[0], false);
 				}
 				break;
 			case 'p':
-				ret = sscanf(optarg, "%hu", &options.port);
+				ret = sscanf(optarg, "%hu", &options->port);
 				if(ret == 0) {
 					printf("Invalid option value: %s\n", optarg);
 					args_print_help(argv[0], false);
 				}
 				break;
-			case 'f': options.show_freq = true; break;
+			case 'f': options->show_freq = true; break;
 			case 'h': args_print_help(argv[0], true); break;
 			default:  args_print_help(argv[0], false); break;
 		}
 	}
 	if(argc - optind != 1) args_print_help(argv[0], false);
-	options.file = argv[optind];
+	options->file = argv[optind];
 	return options;
 }

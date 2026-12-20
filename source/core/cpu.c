@@ -2,10 +2,33 @@
 
 #include <assert.h>
 #include <limits.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <pthread.h>
 
 #include "main.h"
+#include "ipm.h"
+
+typedef struct cpu_object {
+	pthread_t thread;
+	pthread_mutex_t mutex;
+	pthread_cond_t cond;
+	atomic_uintmax_t total_cycles;
+	uint64_t cycle_budget;
+
+	struct {
+		uint32_t ip;
+		uint32_t gpr[16];
+		uint8_t cond;
+	} arch;
+
+	mem_t mem;
+	io_t io;
+} cpu_object_t;
 
 typedef union instruction {
 	uint32_t instr_word;
@@ -17,22 +40,6 @@ typedef union instruction {
 	};
 } instruction_t;
 static_assert(sizeof (instruction_t) == 4);
-
-void cpu_new(cpu_t *cpu, mem_t mem, io_t io) {
-	cpu->diag.step_count = 0;
-
-	cpu->arch.ip = 0;
-	cpu->arch.cond &= ~1;
-	for(unsigned i = 0; i<16; i++)
-		cpu->arch.gpr[i] = 0;
-
-	cpu->mem = mem, cpu->io = io;
-}
-
-void cpu_del(cpu_t *cpu) {
-	io_del(cpu->io);
-	mem_del(cpu->mem);
-}
 
 typedef struct opcode {
 	enum opcode_type {
@@ -81,35 +88,35 @@ static const opcode_t opcodes[256] = {
 // }
 
 static void execute_wcgih(
-	cpu_t *cpu, enum opcode_wcgih type,
+	cpu_t cpu, enum opcode_wcgih type,
 	uint16_t imm, uint32_t *tgt_g, bool *tgt_c
 ) {
 
 }
 
 static void execute_wggih(
-	cpu_t *cpu, enum opcode_wggih type,
+	cpu_t cpu, enum opcode_wggih type,
 	uint16_t imm, uint32_t *tgt_g, uint32_t src_g
 ) {
 
 }
 
 static void execute_wcggib(
-	cpu_t *cpu, enum opcode_wcggib type, uint8_t funct,
+	cpu_t cpu, enum opcode_wcggib type, uint8_t funct,
 	uint8_t imm, uint32_t *tgt_g, uint32_t src_g, bool *tgt_c
 ) {
 
 }
 
 static void execute_wcc3g(
-	cpu_t *cpu, enum opcode_wcc3g type, uint8_t funct,
+	cpu_t cpu, enum opcode_wcc3g type, uint8_t funct,
 	uint32_t *tgt_g, uint32_t src_g1, uint32_t src_g2,
 	bool *tgt_c, bool src_c, bool neg_tc
 ) {
 
 }
 
-void cpu_execute(cpu_t *cpu) {
+static bool single_step(cpu_t cpu) {
 	uint32_t inst_word = mem_fetch_word(cpu->mem, cpu->arch.ip);
 	instruction_t instr = {inst_word};
 
@@ -122,8 +129,8 @@ void cpu_execute(cpu_t *cpu) {
 	switch(opcode.type) {
 		bool tgt_c, src_c;
 		#define GET_COND(I) (EXTRACT(cpu->arch.cond, 1, (I) & 7 ) != 0)
-		#define SET_COND(I, B) cpu->arch.cond = cpu->arch.cond & \
-			~MASK(1, I) | ((B) ? 1 : 0) << ((I) & 7)
+		#define SET_COND(I, B) cpu->arch.cond = (cpu->arch.cond & \
+			~MASK(1, I)) | ((B) ? 1 : 0) << ((I) & 7)
 		case WCGIH:
 			tgt_c = GET_COND(instr.gaddr_block >> 4);
 			if(instr.gaddr_block & 0x80) tgt_c = !tgt_c;
@@ -155,9 +162,53 @@ void cpu_execute(cpu_t *cpu) {
 				"Execution of undefined opcode: %02xh at %08xh\n",
 				instr.opcode, cpu->arch.ip
 			);
-			return;
+			return false;
 	}
 
 	cpu->arch.gpr[instr.gaddr_block & 15] = tgt_g;
-	cpu->diag.step_count++;
+	return true;
+}
+
+static void *cpu_thread(void *args) {
+	cpu_t cpu = args;
+	while(is_running()) {
+		pthread_mutex_lock(&cpu->mutex);
+		pthread_cond_wait(&cpu->cond, &cpu->cond);
+		uint64_t cycles = cpu->cycle_budget;
+		cpu->cycle_budget = 0;
+		pthread_mutex_unlock(&cpu->mutex);
+
+		for(uint64_t i = 0; i < cycles && is_running(); i++)
+			single_step(cpu) && atomic_fetch_add(&cpu->total_cycles, 1);
+	}
+}
+
+cpu_t cpu_new(mem_t mem, io_t io) {
+	cpu_t cpu = calloc(1, sizeof (cpu_object_t));
+	cpu->arch.cond = 0xFE;
+	cpu->mem = mem, cpu->io = io;
+
+	pthread_mutex_init(&cpu->mutex, NULL);
+	pthread_cond_init(&cpu->cond, NULL);
+	pthread_create(&cpu->thread, NULL, cpu_thread, cpu);
+	
+	return cpu;
+}
+
+void cpu_del(cpu_t cpu) {
+	pthread_cond_destroy(&cpu->cond);
+	pthread_mutex_destroy(&cpu->mutex);
+	io_del(cpu->io);
+	mem_del(cpu->mem);
+}
+
+void cpu_advance(cpu_t cpu, uint64_t steps) {
+	pthread_mutex_lock(&cpu->mutex);
+	cpu->cycle_budget += steps;
+	pthread_cond_signal(&cpu->cond);
+	pthread_mutex_unlock(&cpu->mutex);
+}
+
+uintmax_t cpu_get_cycles(cpu_t cpu) {
+	return atomic_load(&cpu->total_cycles);
 }

@@ -11,7 +11,7 @@
 #define TTY_MAX_CLIENTS 32
 
 bool tty_setup(
-	io_t io, cpu_t *irq_cpu,
+	io_t io, cpu_t irq_cpu,
 	uint16_t server_port,
 	unsigned max_clients
 );

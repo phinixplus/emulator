@@ -12,6 +12,6 @@ typedef struct options {
 } options_t;
 
 void args_print_help(char *exe_name, bool verbose);
-options_t args_parse(int argc, char **argv);
+void args_parse(int argc, char **argv, options_t *options);
 
 #endif // PPLUSEMU_ARGS_H

@@ -42,12 +42,9 @@ void io_write(io_t io, uint16_t port, uint32_t value);
 
 // IO FIFO Section //
 
-#define IO_FIFO_SIZE_BITS 8
-#define IO_FIFO_SIZE (1 << IO_FIFO_SIZE_BITS)
-
 typedef struct io_fifo_object *io_fifo_t;
 
-io_fifo_t io_fifo_new(void);
+io_fifo_t io_fifo_new(unsigned depth);
 void io_fifo_del(io_fifo_t fifo);
 
 bool io_fifo_read(io_fifo_t fifo, uint32_t *data);

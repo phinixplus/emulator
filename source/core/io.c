@@ -110,16 +110,17 @@ void io_write(io_t io, uint16_t port, uint32_t value) {
 typedef struct io_fifo_object {
 	pthread_mutex_t mutex;
 	uint32_t widx, ridx;
+	unsigned depth;
 	uint32_t buffer[];
 } io_fifo_object_t;
 
-io_fifo_t io_fifo_new(void) {
-	size_t size = sizeof(io_fifo_object_t);
-	size += IO_FIFO_SIZE * sizeof(uint32_t);
-	io_fifo_t fifo = (io_fifo_t) calloc(1, size);
+io_fifo_t io_fifo_new(unsigned depth) {
+	size_t alloc_size = sizeof (io_fifo_object_t);
+	alloc_size += (1 << depth) * sizeof (uint32_t);
+	io_fifo_t fifo = calloc(1, alloc_size);
 	if(fifo == NULL) return NULL;
+	fifo->depth = depth;
 	pthread_mutex_init(&fifo->mutex, NULL);
-	fifo->widx = fifo->ridx = 0;
 	return fifo;
 }
 
@@ -134,20 +135,20 @@ bool io_fifo_read(io_fifo_t fifo, uint32_t *data) {
 		pthread_mutex_unlock(&fifo->mutex);
 		return false;
 	}
-	*data = fifo->buffer[fifo->ridx & (IO_FIFO_SIZE - 1)];
-	fifo->ridx = (fifo->ridx + 1) & ((1 << (IO_FIFO_SIZE_BITS + 1)) - 1);
+	*data = fifo->buffer[EXTRACT(fifo->ridx, fifo->depth, 0)];
+	fifo->ridx = EXTRACT(fifo->ridx + 1, fifo->depth + 1, 0);
 	pthread_mutex_unlock(&fifo->mutex);
 	return true;
 }
 
 bool io_fifo_write(io_fifo_t fifo, uint32_t *data) {
 	pthread_mutex_lock(&fifo->mutex);
-	if((fifo->widx ^ fifo->ridx) == IO_FIFO_SIZE) {
+	if((fifo->widx ^ fifo->ridx) == (1 << fifo->depth)) {
 		pthread_mutex_unlock(&fifo->mutex);
 		return false;
 	}
-	fifo->buffer[fifo->widx & (IO_FIFO_SIZE - 1)] = *data;
-	fifo->widx = (fifo->widx + 1) & ((1 << (IO_FIFO_SIZE_BITS + 1)) - 1);
+	fifo->buffer[EXTRACT(fifo->widx, fifo->depth, 0)] = *data;
+	fifo->widx = EXTRACT(fifo->widx + 1, fifo->depth + 1, 0);
 	pthread_mutex_unlock(&fifo->mutex);
 	return true;
 }
@@ -155,17 +156,17 @@ bool io_fifo_write(io_fifo_t fifo, uint32_t *data) {
 uint32_t io_fifo_space_used(io_fifo_t fifo) {
 	uint32_t used = 0;
 	pthread_mutex_lock(&fifo->mutex);
-	if((fifo->widx ^ fifo->ridx) == IO_FIFO_SIZE) used = IO_FIFO_SIZE;
-	else used = (fifo->widx - fifo->ridx) & (IO_FIFO_SIZE - 1);
+	if((fifo->widx ^ fifo->ridx) == (1 << fifo->depth)) used = 1 << fifo->depth;
+	else used = (fifo->widx - fifo->ridx) & MASK(fifo->depth, 0);
 	pthread_mutex_unlock(&fifo->mutex);
 	return used;
 }
 
 uint32_t io_fifo_space_free(io_fifo_t fifo) {
-	uint32_t free = IO_FIFO_SIZE;
+	uint32_t free = 1 << fifo->depth;
 	pthread_mutex_lock(&fifo->mutex);
-	if((fifo->widx ^ fifo->ridx) == IO_FIFO_SIZE) free = 0;
-	else free -= (fifo->widx - fifo->ridx) & (IO_FIFO_SIZE - 1);
+	if((fifo->widx ^ fifo->ridx) == (1 << fifo->depth)) free = 0;
+	else free -= (fifo->widx - fifo->ridx) & MASK(fifo->depth, 0);
 	pthread_mutex_unlock(&fifo->mutex);
 	return free;
 }

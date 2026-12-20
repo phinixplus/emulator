@@ -70,8 +70,8 @@ static unsigned setup_client(
 		ssize_t size = (ssize_t)(sizeof telnet_preamble);
 		if(send(new_client, telnet_preamble, size, 0) != size) break;
 
-		client_pool[i].cpubound_fifo = io_fifo_new();
-		client_pool[i].ttybound_fifo = io_fifo_new();
+		client_pool[i].cpubound_fifo = io_fifo_new(6);
+		client_pool[i].ttybound_fifo = io_fifo_new(6);
 		client_pool[i].descriptor.fd = new_client;
 		printf("Connected: TTY%u\n", client_pool[i].displayed_id);
 		break;
@@ -94,12 +94,12 @@ static void close_client(struct client_state *client) {
 }
 
 static bool handle_client_read(struct client_state *client) {
-	unsigned char raw_buffer[IO_FIFO_SIZE];
-	int raw_count = recv(client->descriptor.fd, raw_buffer, IO_FIFO_SIZE, 0);
+	unsigned char raw_buffer[64];
+	int raw_count = recv(client->descriptor.fd, raw_buffer, 64, 0);
 	if(raw_count == 0 || (raw_count == -1 && errno == ECONNRESET)) return false;
 	assert(raw_count > 0);
 
-	unsigned char clean_buffer[IO_FIFO_SIZE];
+	unsigned char clean_buffer[64];
 	unsigned clean_count = 0;
 	for(unsigned i = 0; i < (unsigned) raw_count; i++) {
 		unsigned char current = raw_buffer[i];
@@ -162,10 +162,10 @@ static bool handle_client_write(struct client_state *client) {
 	uint32_t clean_count = io_fifo_space_used(client->ttybound_fifo);
 	if(clean_count == 0) return true;
 
-	// Twice the IO_FIFO_SIZE is fool-proof because, only for CR and IAC,
+	// Twice the fifo size is fool-proof because, only for CR and IAC,
 	// there will need to be another character afterwards and the rest are 1-1.
 	// So it is enough to allocate double for the worst case of all CR/IAC.
-	unsigned char raw_buffer[IO_FIFO_SIZE * 2];
+	unsigned char raw_buffer[64 * 2];
 	unsigned raw_count = 0;
 	for(unsigned i = 0; i < clean_count; i++) {
 		uint32_t data; io_fifo_read(client->ttybound_fifo, &data);
@@ -229,7 +229,7 @@ static void *tty_thread(void *dummy) {
 		state.req_bitmap_save = req_bitmap;
 		pthread_mutex_unlock(&state.mutex);
 
-		if(req_bitmap != 0) ipm_interrupt(state.irq_cpu, IRQ_IO_TTY);
+		// if(req_bitmap != 0) ipm_interrupt(state.irq_cpu, IRQ_IO_TTY);
 		struct timespec duration = {0, 100 * 1000}; // 100us
 		nanosleep(&duration, NULL);
 	}

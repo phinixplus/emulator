@@ -49,7 +49,7 @@
 		}, {
 			"label": "Launch",
 			"dependsOrder": "sequence",
-			"dependsOn": [ "Purge", "Build (Debug)", "Assemble" ]
+			"dependsOn": [ "Purge", "Build (Debug)" ]
 		}
 	]
 }

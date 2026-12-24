@@ -57,5 +57,4 @@ void args_parse(int argc, char **argv, options_t *options) {
 	}
 	if(argc - optind != 1) args_print_help(argv[0], false);
 	options->file = argv[optind];
-	return options;
 }

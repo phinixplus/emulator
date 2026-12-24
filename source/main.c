@@ -31,15 +31,14 @@ void stop_running(void) { atomic_store(&running, false); }
 static void cleanup(void) {
 	stop_running(); // Cooperative shutdown signal (making sure)
 
-	assert(dbgcon_close(state.io));
-	assert(tty_close(state.io));
+	// assert(dbgcon_close(state.io));
+	// assert(tty_close(state.io));
 
 	cpu_del(state.cpu);
 }
 
 static void graceful_exit(int sigid) {
 	fprintf(stderr, "Caught signal: %s\n", strsignal(sigid));
-	cleanup();
 	exit(EXIT_FAILURE);
 }
 
@@ -71,24 +70,15 @@ int main(int argc, char **argv) {
 	// Revert the mask so that main thread gets to handle the signals
 	pthread_sigmask(SIG_UNBLOCK, &signal_mask, NULL);
 
-	struct timespec before, after;
-	clock_gettime(CLOCK_REALTIME, &before);
 	cpu_advance(state.cpu, UINT64_MAX);
-	clock_gettime(CLOCK_REALTIME, &after);
 
-	// Report execution statistics
-	bool nsec_sec_carry = before.tv_nsec > after.tv_nsec;
-	long nsec_diff = after.tv_nsec - before.tv_nsec;
-	long sec_diff  = after.tv_sec  - before.tv_sec;
-	if(nsec_sec_carry) sec_diff -= 1, nsec_diff += 1000 * 1000 * 1000;
-	double exec_ms = sec_diff * 1e3 + nsec_diff * 1e-6;
-	fprintf(stderr,
-		"CPU halted after %ju step(s).\n"
-		"CPU executed for %.3lf ms.\n"
-		"Overall average speed of %.1lf MHz.\n",
-		cpu_get_cycles(state.cpu), exec_ms,
-		cpu_get_cycles(state.cpu) / exec_ms / 1e3
-	);
+	for(uint64_t old_count = 0; is_running(); ) {
+		sleep(1);
+		uint64_t new_count = cpu_get_cycles(state.cpu);
+		float freq_mhz = (new_count - old_count) / 1e6;
+		fprintf(stderr, "%.1f MHz\n", freq_mhz);
+		old_count = new_count;
+	}
 
 	exit(EXIT_SUCCESS);
 }

@@ -6,7 +6,7 @@
 
 // Utilities for Bitfields //
 
-#define MASK(WIDTH, OFFSET) (((1ULL << (WIDTH)) - 1ULL) << (OFFSET))
+#define MASK(WIDTH, OFFSET) (((1ull << (WIDTH)) - 1ull) << (OFFSET))
 #define EXTRACT(SRC, WIDTH, OFFSET) (((SRC) & MASK(WIDTH, OFFSET)) >> (OFFSET))
 
 // IO Registry Section //

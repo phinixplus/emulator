@@ -13,10 +13,13 @@
 
 #include "io/portdefs.h"
 
+#define TTY_FIFO_SIZE_BITS 6
+#define TTY_FIFO_SIZE (1 << TTY_FIFO_SIZE_BITS)
+
 static struct {
 	atomic_bool is_init;
 	atomic_uint max_clients;
-	cpu_t *irq_cpu;
+	cpu_t irq_cpu;
 
 	pthread_mutex_t mutex;
 	pthread_t server_thread;
@@ -70,8 +73,8 @@ static unsigned setup_client(
 		ssize_t size = (ssize_t)(sizeof telnet_preamble);
 		if(send(new_client, telnet_preamble, size, 0) != size) break;
 
-		client_pool[i].cpubound_fifo = io_fifo_new(6);
-		client_pool[i].ttybound_fifo = io_fifo_new(6);
+		client_pool[i].cpubound_fifo = io_fifo_new(TTY_FIFO_SIZE_BITS);
+		client_pool[i].ttybound_fifo = io_fifo_new(TTY_FIFO_SIZE_BITS);
 		client_pool[i].descriptor.fd = new_client;
 		printf("Connected: TTY%u\n", client_pool[i].displayed_id);
 		break;
@@ -94,12 +97,12 @@ static void close_client(struct client_state *client) {
 }
 
 static bool handle_client_read(struct client_state *client) {
-	unsigned char raw_buffer[64];
-	int raw_count = recv(client->descriptor.fd, raw_buffer, 64, 0);
+	unsigned char raw_buffer[TTY_FIFO_SIZE];
+	int raw_count = recv(client->descriptor.fd, raw_buffer, TTY_FIFO_SIZE, 0);
 	if(raw_count == 0 || (raw_count == -1 && errno == ECONNRESET)) return false;
 	assert(raw_count > 0);
 
-	unsigned char clean_buffer[64];
+	unsigned char clean_buffer[TTY_FIFO_SIZE];
 	unsigned clean_count = 0;
 	for(unsigned i = 0; i < (unsigned) raw_count; i++) {
 		unsigned char current = raw_buffer[i];
@@ -165,7 +168,7 @@ static bool handle_client_write(struct client_state *client) {
 	// Twice the fifo size is fool-proof because, only for CR and IAC,
 	// there will need to be another character afterwards and the rest are 1-1.
 	// So it is enough to allocate double for the worst case of all CR/IAC.
-	unsigned char raw_buffer[64 * 2];
+	unsigned char raw_buffer[TTY_FIFO_SIZE * 2];
 	unsigned raw_count = 0;
 	for(unsigned i = 0; i < clean_count; i++) {
 		uint32_t data; io_fifo_read(client->ttybound_fifo, &data);
@@ -313,7 +316,7 @@ static void ttystat_callback(bool rw_select, uint32_t *rw_data, void *context) {
 }
 
 bool tty_setup(
-	io_t io, cpu_t *irq_cpu,
+	io_t io, cpu_t irq_cpu,
 	uint16_t server_port,
 	unsigned max_clients
 ) {
